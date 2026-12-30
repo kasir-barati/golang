@@ -138,6 +138,7 @@ func TestHTTPServer(t *testing.T) {
 
 			assert.Equal(t, ":8080", server.Addr)
 			assert.Equal(t, idleTimeout, server.IdleTimeout)
+			assert.Equal(t, readHeaderTimeout, server.ReadHeaderTimeout)
 			require.Len(t, lc.hooks, 1)
 			// OnStart is not run: it would bind the real port.
 			assert.NoError(t, lc.hooks[0].OnStop(t.Context()))

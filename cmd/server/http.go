@@ -23,6 +23,7 @@ import (
 const (
 	requestTimeout    = 5 * time.Minute
 	idleTimeout       = 60 * time.Second
+	readHeaderTimeout = 5 * time.Second
 	corsMaxAgeSeconds = 300
 )
 
@@ -69,11 +70,12 @@ func NewHTTPServer(
 	logger *slog.Logger,
 ) *http.Server {
 	httpServer := &http.Server{
-		Addr:         ":8080",
-		Handler:      traced(r),
-		ReadTimeout:  0,
-		WriteTimeout: 0,
-		IdleTimeout:  idleTimeout,
+		Addr:              ":8080",
+		Handler:           traced(r),
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       0,
+		WriteTimeout:      0,
+		IdleTimeout:       idleTimeout,
 	}
 
 	lc.Append(fx.Hook{

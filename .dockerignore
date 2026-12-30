@@ -1,1 +1,5 @@
-node_modules
+*
+!go.mod
+!go.sum
+!cmd
+!internal

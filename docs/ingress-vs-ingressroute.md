@@ -27,6 +27,98 @@ Round robin gives each pod the same number of requests. That is even only if req
 
 `p2c` (power of two choices) picks two pods at random and sends the request to the less busy one. It helps when request durations vary widely.
 
+## Configuring the Strategy with Terraform
+
+The strategy is set per service, so **applications behind the same Traefik can each choose their own**. The **platform installs Traefik once**, and **each application keeps its routing resources** in its own Terraform code.
+
+| Strategy        | Sends a request to               | `Ingress` | `IngressRoute` |
+| --------------- | -------------------------------- | --------- | -------------- |
+| `wrr` (default) | the next pod in turn, by weight  | yes       | yes            |
+| `p2c`           | the less busy of two random pods | no        | yes            |
+
+Traefik 3.6 also documents `hrw` (the same client goes to the same pod) and `leasttime` (the fastest, least busy pod). Check that your version has them.
+
+The examples assume a `Service` named `api` on port 80 in the namespace `shop`, and an existing `kubernetes` provider.
+
+### Weighted round robin with `Ingress`
+
+There is nothing to set. Traefik has no `Ingress` or `Service` annotation for the strategy.
+
+```hcl
+resource "kubernetes_ingress_v1" "api" {
+  metadata {
+    name      = "api"
+    namespace = "shop"
+  }
+
+  spec {
+    ingress_class_name = "traefik"
+
+    rule {
+      host = "api.example.com"
+
+      http {
+        path {
+          path      = "/"
+          path_type = "Prefix"
+
+          backend {
+            service {
+              name = "api"
+
+              port {
+                number = 80
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+### Any strategy with `IngressRoute`
+
+Set `strategy` on the service of a route. Use this resource instead of the `Ingress`, not next to it.
+
+```hcl
+resource "kubernetes_manifest" "api" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+
+    metadata = {
+      name      = "api"
+      namespace = "shop"
+    }
+
+    spec = {
+      entryPoints = ["web"]
+
+      routes = [{
+        kind  = "Rule"
+        match = "Host(`api.example.com`)"
+
+        services = [{
+          name     = "api"
+          port     = 80
+          strategy = "p2c" # or "wrr"
+        }]
+      }]
+    }
+  }
+}
+```
+
+It needs the following in place:
+
+- Traefik runs with `--providers.kubernetescrd` and has permission to read its custom resources.
+- The custom resource definitions are installed before you run `terraform plan`, because `kubernetes_manifest` reads them from the cluster while planning. Install them in an earlier apply or leave that to the platform.
+- `entryPoints` names an entry point that exists in your Traefik.
+
+In this repository, `modules/app` would own this resource and `local/1-cluster` would install the definitions.
+
 ## This project
 
 The chat service uses `Ingress` for now. It is enough to route traffic and apply middlewares.

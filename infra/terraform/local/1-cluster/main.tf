@@ -1,0 +1,74 @@
+resource "kind_cluster" "this" {
+  name            = var.cluster_name
+  wait_for_ready  = true
+  kubeconfig_path = "${path.module}/${var.cluster_name}-config"
+
+  kind_config {
+    kind        = "Cluster"
+    api_version = "kind.x-k8s.io/v1alpha4"
+
+    node {
+      role = "control-plane"
+
+      kubeadm_config_patches = [
+        <<-EOT
+          kind: InitConfiguration
+          nodeRegistration:
+            kubeletExtraArgs:
+              node-labels: "ingress-ready=true"
+        EOT
+      ]
+
+      extra_port_mappings {
+        container_port = 80
+        host_port      = var.host_port
+        listen_address = "127.0.0.1"
+      }
+    }
+
+    node {
+      role = "worker"
+    }
+
+    node {
+      role = "worker"
+    }
+  }
+}
+
+# Images are exported for the host platform only: with Docker's containerd image store a pulled image is a multi-platform index that `kind load docker-image` cannot import.
+resource "terraform_data" "load_images" {
+  triggers_replace = [kind_cluster.this.id, var.image, var.traefik_image]
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      platform="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')"
+      archive_dir="$(mktemp -d)"
+      trap 'rm -rf "$${archive_dir:?}"' EXIT
+      for image in ${var.image} ${var.traefik_image}; do
+        docker image inspect "$image" > /dev/null 2>&1 || docker pull "$image" || exit 1
+        docker save --platform "$platform" "$image" -o "$archive_dir/image.tar" || exit 1
+        kind load image-archive "$archive_dir/image.tar" --name ${var.cluster_name} || exit 1
+      done
+    EOT
+  }
+}
+
+module "traefik_namespace" {
+  source = "../../modules/namespace"
+
+  name   = "traefik"
+  labels = var.labels
+
+  depends_on = [kind_cluster.this]
+}
+
+module "ingress" {
+  source = "../../modules/ingress"
+
+  namespace = module.traefik_namespace.name
+  labels    = var.labels
+  image     = var.traefik_image
+
+  depends_on = [terraform_data.load_images]
+}

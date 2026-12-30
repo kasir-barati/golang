@@ -47,3 +47,5 @@ exclude:
   - sgconfig.yml
   - package.json
   - package-lock.json
+  - infra
+  - Dockerfile

@@ -59,3 +59,15 @@ tasks:
         done
       done
       exit $status
+  test:infra:
+    desc: Run the Terraform module tests
+    cmd: |
+      for dir in infra/terraform/modules/*/; do
+        terraform -chdir="$dir" init -input=false > /dev/null && terraform -chdir="$dir" test || exit 1
+      done
+  dev:start:
+    desc: Create the local Kubernetes cluster and deploy the service
+    cmd: infra/scripts/start-dev.sh
+  dev:stop:
+    desc: Delete the local Kubernetes cluster
+    cmd: infra/scripts/stop-dev.sh
