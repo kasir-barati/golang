@@ -1,0 +1,7 @@
+# lefthook is a tool in tools/go.mod, so the git hook has to be told how to run it.
+lefthook: go tool -modfile=tools/go.mod lefthook
+
+pre-commit:
+  jobs:
+    - name: lint
+      run: task lint:check

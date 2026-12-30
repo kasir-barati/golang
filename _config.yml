@@ -38,3 +38,12 @@ exclude:
   - go.mod
   - go.sum
   - compose.yml
+  - cmd
+  - internal
+  - rules
+  - tools
+  - Taskfile.yaml
+  - lefthook.yml
+  - sgconfig.yml
+  - package.json
+  - package-lock.json

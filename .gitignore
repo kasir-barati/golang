@@ -20,3 +20,12 @@ main
 
 # self-improvement logs, per step
 docs/process/logs/
+
+# env file
+.env
+
+node_modules/
+
+# Go workspace file
+go.work
+go.work.sum
