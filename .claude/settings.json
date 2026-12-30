@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git commit*)",
+            "command": "d=\"$CLAUDE_PROJECT_DIR/resilient-chat-service\"; [ -f \"$d/Taskfile.yaml\" ] || exit 0; { cd \"$d\" && task test && task lint:check; } >&2 || { echo 'Commit blocked: tests or lint failed.' >&2; exit 2; }",
+            "timeout": 300,
+            "statusMessage": "Running tests and lint before commit..."
+          }
+        ]
+      }
+    ]
+  }
+}
