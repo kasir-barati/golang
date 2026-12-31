@@ -32,3 +32,27 @@ variable "ingress_class_name" {
   type        = string
   default     = "traefik"
 }
+
+variable "mongodb_image" {
+  description = "Container image of MongoDB"
+  type        = string
+  default     = "mongo:8.0"
+}
+
+variable "mongodb_root_password" {
+  description = "Password of the MongoDB root user"
+  type        = string
+  sensitive   = true
+}
+
+variable "mongodb_password" {
+  description = "Password of the MongoDB user of the service"
+  type        = string
+  sensitive   = true
+}
+
+variable "mongodb_key" {
+  description = "Key the replica set members authenticate each other with: 6 to 1024 base64 characters"
+  type        = string
+  sensitive   = true
+}

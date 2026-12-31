@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 var (
@@ -13,6 +15,9 @@ var (
 	errNotOneOf      = errors.New("is not an allowed value")
 	errNotURL        = errors.New("must be a valid URL")
 	errNotAllowedURI = errors.New("has a scheme that is not allowed")
+	errRequired      = errors.New("is required")
+	errNotDuration   = errors.New("must be a duration of at least")
+	errNotRatio      = errors.New("must be a number from 0 to 1")
 )
 
 // lookupFunc has the same shape as os.LookupEnv.
@@ -36,6 +41,54 @@ func (l *loader) str(name, fallback string) string {
 	}
 
 	return fallback
+}
+
+// required returns the variable, which must not be blank.
+func (l *loader) required(name string) string {
+	v := l.str(name, "")
+	if strings.TrimSpace(v) == "" {
+		l.fail(name, errRequired)
+	}
+
+	return v
+}
+
+// duration accepts Go durations, such as 1.5s, of at least minimum.
+func (l *loader) duration(
+	name string,
+	fallback, minimum time.Duration,
+) time.Duration {
+	raw, ok := l.lookup(name)
+	if !ok {
+		return fallback
+	}
+
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < minimum {
+		l.fail(name, fmt.Errorf("%w %s", errNotDuration, minimum))
+
+		return fallback
+	}
+
+	return d
+}
+
+// ratio accepts a number from 0 to 1.
+func (l *loader) ratio(name string, fallback float64) float64 {
+	raw, ok := l.lookup(name)
+	if !ok {
+		return fallback
+	}
+
+	v, err := strconv.ParseFloat(raw, 64)
+	// The negation also rejects NaN.
+	if err != nil || !(v >= 0 && v <= 1) {
+		l.fail(name, errNotRatio)
+
+		return fallback
+	}
+
+	return v
 }
 
 // oneOf returns the variable (or fallback when unset) if it is in allowed.

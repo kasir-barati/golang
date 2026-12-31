@@ -30,3 +30,10 @@ variable "environment" {
   type        = map(string)
   default     = {}
 }
+
+variable "secret_environment" {
+  description = "Environment variables that hold secrets; stored in a Secret instead of the pod spec"
+  type        = map(string)
+  default     = {}
+  sensitive   = true
+}

@@ -6,7 +6,12 @@
 // variables (sampler, batching, ...) are read by the OTel SDK itself.
 package config
 
-import "errors"
+import (
+	"errors"
+	"time"
+
+	"github.com/kasir-barati/golang/internal/llm"
+)
 
 // Values accepted by OTEL_LOG_SHIPPING.
 const (
@@ -14,11 +19,30 @@ const (
 	LogShippingStdout = "stdout"
 )
 
-const defaultLogShipping = LogShippingStdout
+const (
+	defaultLogShipping   = LogShippingStdout
+	defaultLLMMaxLatency = 5 * time.Second
+)
 
 // Config is the complete, validated service configuration.
 type Config struct {
-	Otel Otel
+	Otel    Otel
+	MongoDB MongoDB
+	LLM     LLM
+}
+
+// MongoDB holds the database settings.
+type MongoDB struct {
+	// URI is MONGODB_URI, a connection string. It may hold a password.
+	URI string
+}
+
+// LLM holds the settings of the faked language model.
+type LLM struct {
+	// MaxLatency is LLM_MAX_LATENCY, the longest a call takes.
+	MaxLatency time.Duration
+	// FailureRate is LLM_FAILURE_RATE, the share of calls that fail (0 to 1).
+	FailureRate float64
 }
 
 // Otel holds OpenTelemetry settings.
@@ -55,6 +79,15 @@ func Load(lookup func(key string) (string, bool)) (*Config, error) {
 				LogShippingOTLP,
 				LogShippingStdout,
 			),
+		},
+		MongoDB: MongoDB{URI: l.required("MONGODB_URI")},
+		LLM: LLM{
+			MaxLatency: l.duration(
+				"LLM_MAX_LATENCY",
+				defaultLLMMaxLatency,
+				llm.MinLatency,
+			),
+			FailureRate: l.ratio("LLM_FAILURE_RATE", 0),
 		},
 	}
 

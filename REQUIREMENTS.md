@@ -9,7 +9,7 @@
 - Branch `feat/resilient-chat-service`, code at the repository root, in the root Go module.
 - Based on `/home/mjb/projects/Ponos-OS/golang-template`: Huma, chi, Fx, slog, config validation, lint and tests. Postgres is replaced by MongoDB.
 - MongoDB is accessed with the official `mongo-go-driver` v2, without an ODM.
-- `POST /api/v1/chat` takes `{chatId?, message}` and returns the reply; without `chatId` it starts a chat.
+- `POST /api/v1/chats` takes `{chatId?, message}` and returns the reply; without `chatId` it starts a chat.
 - `GET /api/v1/chats` lists chats, newest first, with cursor pagination.
 - The LLM is a faker behind an interface. Each call waits a random time between 0.5 s and a maximum latency. The maximum latency and the failure rate are set by environment variables. Replies are plain JSON, not streamed.
 - No authentication, so every caller sees every chat.

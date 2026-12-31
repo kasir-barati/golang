@@ -47,7 +47,7 @@ func serve(
 }
 
 func TestHTTPRouter(t *testing.T) {
-	router := NewHTTPRouter(slog.New(slog.DiscardHandler))
+	router := NewHTTPRouter(slog.New(slog.DiscardHandler), nil)
 	preflight := func(t *testing.T, origin string) http.Header {
 		t.Helper()
 
@@ -85,7 +85,10 @@ func TestHTTPRouter(t *testing.T) {
 
 	t.Run("should log the request ID", func(t *testing.T) {
 		var out bytes.Buffer
-		logged := NewHTTPRouter(slog.New(slog.NewTextHandler(&out, nil)))
+		logged := NewHTTPRouter(
+			slog.New(slog.NewTextHandler(&out, nil)),
+			nil,
+		)
 
 		serve(t, logged, http.MethodGet, "/livez", http.Header{
 			"X-Request-Id": {"abc123"},

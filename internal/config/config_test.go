@@ -1,7 +1,9 @@
 package config_test
 
 import (
+	"maps"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,9 +16,15 @@ func TestMain(m *testing.M) {
 	goleak.VerifyTestMain(m)
 }
 
+const mongoURI = "mongodb://localhost:27017"
+
+// lookupFrom looks env up, on top of the variables every environment needs.
 func lookupFrom(env map[string]string) func(string) (string, bool) {
+	all := map[string]string{"MONGODB_URI": mongoURI}
+	maps.Copy(all, env)
+
 	return func(k string) (string, bool) {
-		v, ok := env[k]
+		v, ok := all[k]
 
 		return v, ok
 	}
@@ -59,14 +67,53 @@ func TestLoad(t *testing.T) {
 		})
 	}
 
+	t.Run("should read the database and LLM settings", func(t *testing.T) {
+		defaults, err := config.Load(lookupFrom(nil))
+		require.NoError(t, err)
+		set, err := config.Load(lookupFrom(map[string]string{
+			"LLM_MAX_LATENCY":  "1.5s",
+			"LLM_FAILURE_RATE": "0.25",
+		}))
+		require.NoError(t, err)
+
+		assert.Equal(t, mongoURI, defaults.MongoDB.URI)
+		assert.Equal(
+			t,
+			config.LLM{MaxLatency: 5 * time.Second},
+			defaults.LLM,
+		)
+		assert.Equal(
+			t,
+			config.LLM{MaxLatency: 1500 * time.Millisecond, FailureRate: 0.25},
+			set.LLM,
+		)
+	})
+
 	const (
 		notAllowed = "OTEL_LOG_SHIPPING is not an allowed value: otlp, stdout"
 		badScheme  = "OTEL_EXPORTER_OTLP_ENDPOINT has a scheme that is not allowed"
 		badURL     = "OTEL_EXPORTER_OTLP_ENDPOINT must be a valid URL"
+		badLatency = "LLM_MAX_LATENCY must be a duration of at least 500ms"
+		badRate    = "LLM_FAILURE_RATE must be a number from 0 to 1"
 	)
 	invalid := map[string]struct {
 		key, value, want string
 	}{
+		"should require a MongoDB URI": {
+			"MONGODB_URI", " ", "MONGODB_URI is required",
+		},
+		"should reject a latency under the minimum": {
+			"LLM_MAX_LATENCY", "100ms", badLatency,
+		},
+		"should reject a latency without a unit": {
+			"LLM_MAX_LATENCY", "5", badLatency,
+		},
+		"should reject a failure rate over 1": {
+			"LLM_FAILURE_RATE", "1.5", badRate,
+		},
+		"should reject a failure rate of NaN": {
+			"LLM_FAILURE_RATE", "NaN", badRate,
+		},
 		"should reject an unknown log shipping": {
 			"OTEL_LOG_SHIPPING", "file", notAllowed,
 		},

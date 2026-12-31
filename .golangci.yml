@@ -1,6 +1,10 @@
 # https://golangci-lint.run/docs/linters/configuration/
 version: "2"
 
+run:
+  # So the integration tests are linted too.
+  build-tags: [integration]
+
 linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused
   enable:
@@ -137,6 +141,7 @@ linters:
             - github.com/joho/godotenv
             - go.opentelemetry.io
             - go.uber.org/fx
+            - go.mongodb.org/mongo-driver/v2
         test:
           list-mode: original
           files: ["$test"]
@@ -147,6 +152,8 @@ linters:
             - go.uber.org/fx
             - github.com/stretchr/testify
             - go.uber.org/goleak
+            - go.mongodb.org/mongo-driver/v2
+            - github.com/danielgtaylor/huma/v2
     dupl:
       threshold: 150
     errchkjson:

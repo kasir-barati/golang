@@ -1,7 +1,10 @@
 mock_provider "kubernetes" {}
 
 variables {
-  image = "chat-service:test"
+  image                 = "chat-service:test"
+  mongodb_root_password = "root-password"
+  mongodb_password      = "password"
+  mongodb_key           = "testkey123"
 }
 
 run "routes_the_ingress_to_the_backend" {

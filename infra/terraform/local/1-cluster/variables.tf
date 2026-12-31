@@ -21,6 +21,11 @@ variable "traefik_image" {
   default     = "traefik:v3.6.8"
 }
 
+variable "mongodb_image" {
+  description = "Image of MongoDB, pulled on the host if missing"
+  type        = string
+}
+
 variable "labels" {
   description = "Labels on every Kubernetes resource, to filter them by"
   type        = map(string)

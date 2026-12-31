@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kasir-barati/golang/internal/chat"
 	"github.com/kasir-barati/golang/internal/logging"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -27,7 +28,10 @@ const (
 	corsMaxAgeSeconds = 300
 )
 
-func NewHTTPRouter(logger *slog.Logger) chi.Router {
+func NewHTTPRouter(
+	logger *slog.Logger,
+	chats *chat.Service,
+) chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(
@@ -59,7 +63,9 @@ func NewHTTPRouter(logger *slog.Logger) chi.Router {
 
 	config := huma.DefaultConfig("Resilient Chat Service", "1.0.0")
 	config.DocsRenderer = huma.DocsRendererSwaggerUI
-	handlers.RouteHealth(humachi.New(r, config))
+	api := humachi.New(r, config)
+	handlers.RouteHealth(api)
+	chat.RegisterRoutes(api, chats, logger)
 
 	return r
 }

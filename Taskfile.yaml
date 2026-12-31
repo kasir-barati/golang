@@ -32,6 +32,9 @@ tasks:
   test:
     desc: Run unit tests
     cmd: go tool -modfile=tools/go.mod gotestsum --format testdox -- ./...
+  test:integration:
+    desc: Test the endpoints of the built image against a throwaway MongoDB
+    cmd: infra/scripts/test-integration.sh
   test:race:
     desc: Run tests with the race detector (detecting stuff like concurrent appends to a shared slice without a mutex)
     cmd: go tool -modfile=tools/go.mod gotestsum --format testdox -- -race ./...

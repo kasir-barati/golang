@@ -49,3 +49,4 @@ exclude:
   - package-lock.json
   - infra
   - Dockerfile
+  - tests

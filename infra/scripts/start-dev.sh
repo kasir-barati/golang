@@ -3,6 +3,9 @@ set -eu
 
 . "$(dirname "$0")/common.sh"
 
+# Both roots need it: one loads it into the cluster, the other deploys it.
+mongodb_image="mongo:8.0"
+
 for tool in docker terraform kind; do
   command -v "$tool" > /dev/null || {
     echo "Error: $tool is not installed." >&2
@@ -23,9 +26,9 @@ image="chat-service:$(echo "${image_id#sha256:}" | cut -c1-12)"
 docker tag chat-service:dev "$image"
 
 terraform -chdir="$cluster_dir" init
-terraform -chdir="$cluster_dir" apply -auto-approve -var "image=$image"
+terraform -chdir="$cluster_dir" apply -auto-approve -var "image=$image" -var "mongodb_image=$mongodb_image"
 terraform -chdir="$app_dir" init
-terraform -chdir="$app_dir" apply -auto-approve -var "image=$image"
+terraform -chdir="$app_dir" apply -auto-approve -var "image=$image" -var "mongodb_image=$mongodb_image"
 
 cat <<EOT
 
