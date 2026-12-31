@@ -14,10 +14,17 @@ const (
 	chatsCollection = "chats"
 	fieldID         = "_id"
 	fieldMessages   = "messages"
+
+	// codeDocumentTooLarge is MongoDB's BSONObjectTooLarge.
+	codeDocumentTooLarge = 10334
 )
 
-// ErrNotFound means no chat has the given ID.
-var ErrNotFound = errors.New("chat not found")
+var (
+	// ErrNotFound means no chat has the given ID.
+	ErrNotFound = errors.New("chat not found")
+	// ErrFull means the chat has reached MongoDB's size limit for a document.
+	ErrFull = errors.New("chat is full")
+)
 
 // MongoRepository is the Repository on MongoDB. It is the only writer of the
 // chats collection, and it only inserts chats and pushes messages. The default
@@ -68,6 +75,11 @@ func (r *MongoRepository) Append(
 		bson.M{fieldID: id},
 		bson.M{"$push": bson.M{fieldMessages: bson.M{"$each": messages}}},
 	)
+	var serverErr mongo.ServerError
+	if errors.As(err, &serverErr) &&
+		serverErr.HasErrorCode(codeDocumentTooLarge) {
+		return fmt.Errorf("push messages: %w: %w", ErrFull, err)
+	}
 	if err != nil {
 		return fmt.Errorf("push messages: %w", err)
 	}

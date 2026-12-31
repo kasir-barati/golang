@@ -31,3 +31,9 @@ variable "labels" {
   type        = map(string)
   default     = { Project = "chat" }
 }
+
+variable "prometheus_image" {
+  description = "Image of Prometheus, pulled on the host if missing"
+  type        = string
+  default     = "prom/prometheus:v3.17.0"
+}

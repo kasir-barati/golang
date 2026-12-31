@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -166,6 +167,10 @@ func TestSendMessage(t *testing.T) {
 			map[string]any{"message": ""},
 			http.StatusUnprocessableEntity,
 		},
+		"should reject a message over 10,000 characters": {
+			map[string]any{"message": strings.Repeat("a", 10001)},
+			http.StatusUnprocessableEntity,
+		},
 	}
 	for name, tt := range rejected {
 		t.Run(name, func(t *testing.T) {
@@ -186,6 +191,15 @@ func TestSendMessage(t *testing.T) {
 
 		assert.Equal(t, http.StatusBadGateway, res.Code)
 		assert.Empty(t, chats.chats)
+	})
+
+	t.Run("should answer 413 when the chat is full", func(t *testing.T) {
+		chats := &memoryChats{err: chat.ErrFull}
+
+		res := newAPI(t, chats, &stubLLM{}).
+			Post("/api/v1/chats", map[string]any{"message": "hi"})
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, res.Code)
 	})
 
 	t.Run("should answer 503 when the database times out", func(t *testing.T) {

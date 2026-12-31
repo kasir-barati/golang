@@ -16,7 +16,7 @@ variable "image" {
 }
 
 variable "replicas" {
-  description = "How many pods run the service"
+  description = "Fewest pods that run the service"
   type        = number
   default     = 2
 }
@@ -55,4 +55,27 @@ variable "mongodb_key" {
   description = "Key the replica set members authenticate each other with: 6 to 1024 base64 characters"
   type        = string
   sensitive   = true
+}
+
+variable "max_replicas" {
+  description = "Most pods the autoscaler may start"
+  type        = number
+  default     = 10
+}
+
+variable "prometheus_url" {
+  description = "Prometheus that scrapes Traefik"
+  type        = string
+  default     = "http://prometheus.observability.svc:9090"
+}
+
+variable "in_flight_per_pod" {
+  description = "Requests in flight one pod should handle; the autoscaler adds pods above it"
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.in_flight_per_pod > 0
+    error_message = "in_flight_per_pod must be above 0."
+  }
 }

@@ -40,6 +40,9 @@ tasks:
     # It keeps 10 clients sending messages, restarts all the backend pods, and counts the responses that aren't 200. Failures are the whole result here: step 4's "Verify" line says "a rollout under traffic drops no requests". It's how I found that without a pause before a pod is stopped (the preStop sleep), a restart can return 502s.
     desc: Restart the backend pods of the local cluster under load; no request may fail
     cmd: infra/scripts/test-rollout.sh
+  test:load:
+    desc: Load the local cluster with k6; the pods must scale up, then back down (about 9 minutes)
+    cmd: infra/scripts/test-load.sh
   test:policies:
     desc: Check load balancing and the Traefik limits on the local cluster
     cmd: infra/scripts/test-policies.sh

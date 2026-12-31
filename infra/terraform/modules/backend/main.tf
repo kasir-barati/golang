@@ -132,6 +132,11 @@ resource "kubernetes_deployment_v1" "backend" {
       }
     }
   }
+
+  # The autoscaler sets the number of pods afterwards; an apply must not undo it.
+  lifecycle {
+    ignore_changes = [spec[0].replicas]
+  }
 }
 
 resource "kubernetes_service_v1" "backend" {

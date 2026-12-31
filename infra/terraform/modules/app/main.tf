@@ -162,3 +162,44 @@ resource "kubernetes_manifest" "method_routes" {
     }
   }
 }
+
+# Scales on the requests in flight: CPU stays low while a request waits for the model.
+# Traefik's seconds spent on requests per second are the average number in flight.
+resource "kubernetes_manifest" "scaled_object" {
+  manifest = {
+    apiVersion = "keda.sh/v1alpha1"
+    kind       = "ScaledObject"
+    metadata = {
+      name      = "backend"
+      namespace = module.namespace.name
+      labels    = var.labels
+    }
+    spec = {
+      scaleTargetRef  = { name = module.backend.deployment_name }
+      minReplicaCount = var.replicas
+      maxReplicaCount = var.max_replicas
+
+      advanced = {
+        horizontalPodAutoscalerConfig = {
+          behavior = {
+            # Slow, so that a short dip in traffic does not remove pods that are needed a moment later.
+            scaleDown = {
+              stabilizationWindowSeconds = 120
+              policies                   = [{ type = "Pods", value = 2, periodSeconds = 60 }]
+            }
+          }
+        }
+      }
+
+      triggers = [{
+        type = "prometheus"
+        metadata = {
+          serverAddress = var.prometheus_url
+          # A request counts when it finishes, so the window is well over the longest one.
+          query     = "sum(rate(traefik_service_request_duration_seconds_sum{service=~\"${module.namespace.name}-app-by-method-.*\"}[1m]))"
+          threshold = tostring(var.in_flight_per_pod)
+        }
+      }]
+    }
+  }
+}

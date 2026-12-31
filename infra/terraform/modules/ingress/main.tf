@@ -100,6 +100,10 @@ resource "kubernetes_deployment_v1" "traefik" {
             "--providers.kubernetescrd.ingressclass=${var.ingress_class_name}",
             "--entrypoints.web.address=:80",
             "--ping=true",
+            # Autoscaling reads the metrics of the services.
+            "--entrypoints.metrics.address=:8082",
+            "--metrics.prometheus=true",
+            "--metrics.prometheus.entrypoint=metrics",
             "--accesslog=true",
           ]
 
@@ -122,4 +126,21 @@ resource "kubernetes_deployment_v1" "traefik" {
   }
 
   depends_on = [kubernetes_cluster_role_binding_v1.traefik]
+}
+
+resource "kubernetes_service_v1" "metrics" {
+  metadata {
+    name      = "traefik-metrics"
+    namespace = var.namespace
+    labels    = var.labels
+  }
+
+  spec {
+    selector = { app = "traefik" }
+
+    port {
+      port        = 8082
+      target_port = 8082
+    }
+  }
 }

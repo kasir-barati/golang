@@ -9,11 +9,11 @@
 - Branch `feat/resilient-chat-service`, code at the repository root, in the root Go module.
 - Based on `/home/mjb/projects/Ponos-OS/golang-template`: Huma, chi, Fx, slog, config validation, lint and tests. Postgres is replaced by MongoDB.
 - MongoDB is accessed with the official `mongo-go-driver` v2, without an ODM.
-- `POST /api/v1/chats` takes `{chatId?, message}` and returns the reply; without `chatId` it starts a chat.
+- `POST /api/v1/chats` takes `{chatId?, message}` and returns the reply; without `chatId` it starts a chat. A message has at most 10,000 characters.
 - `GET /api/v1/chats` lists chats, newest first, with cursor pagination.
 - The LLM is a faker behind an interface. Each call waits a random time between 0.5 s and a maximum latency. The maximum latency and the failure rate are set by environment variables. Replies are plain JSON, not streamed.
 - No authentication, so every caller sees every chat.
-- Local cluster: kind with 4 nodes (one control plane, three workers, one per MongoDB member). Traefik balances traffic. KEDA scales on in-flight requests from Prometheus, because CPU stays low while waiting for an LLM.
+- Local cluster: kind with 4 nodes (one control plane, three workers, one per MongoDB member). Traefik balances traffic. KEDA scales on in-flight requests from Prometheus, because CPU stays low while waiting for an LLM. The number is derived from the time Traefik spends on requests.
 
 ## Database schema
 
@@ -29,7 +29,7 @@ MongoDB database `chat`, one collection, `chats`. Messages are embedded in their
 | `messages[].createdAt` | date     | When the message was created (UTC). |
 
 - The LLM is called first. The message and the reply are then written in one atomic operation: `insertOne` for a new chat, `updateOne` with `$push` for an existing one.
-- A chat cannot exceed MongoDB's 16 MB document limit.
+- A chat cannot exceed MongoDB's 16 MB document limit. A message that would not fit is answered with 413.
 - `GET /api/v1/chats` excludes `messages`, sorts by `_id` descending and uses the last `_id` as the cursor, so the default index is enough. Chats created by different pods within the same second may not be in exact creation order.
 
 ## Infrastructure
@@ -75,7 +75,7 @@ The design follows `/home/mjb/projects/Ponos-OS/smart-novel/infra`.
    Verify: record error rate and recovery time for each.
 9. **Documentation.** Complete `docs/resilient-chat-service.md`: architecture diagram, how to run, how each failure is handled,
    how it scales, the measured results from steps 6 and 8, and the limits (one region, single MongoDB write primary,
-   16 MB per chat, one Traefik replica locally).
+   16 MB per chat, one Traefik replica locally, one client can take all 200 in-flight slots).
 
 ## Prerequisites
 

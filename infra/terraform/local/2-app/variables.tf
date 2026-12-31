@@ -41,3 +41,14 @@ variable "mongodb_key" {
   default     = "localonlykey"
   sensitive   = true
 }
+
+variable "in_flight_per_pod" {
+  description = "Requests in flight one pod should handle; the autoscaler adds pods above it"
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.in_flight_per_pod > 0
+    error_message = "in_flight_per_pod must be above 0."
+  }
+}

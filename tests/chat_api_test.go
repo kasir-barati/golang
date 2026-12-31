@@ -222,6 +222,50 @@ func TestChatAPI(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, status)
 	})
 
+	t.Run(
+		"should answer 413 when a chat cannot grow any more",
+		func(t *testing.T) {
+			url := service(t, "CHAT_TEST_URL")
+			id := bson.NewObjectID()
+			// Just under the 16 MB a MongoDB document can hold.
+			content := strings.Repeat("a", 16*1024*1024-200)
+			_, err := chats(t).InsertOne(t.Context(), bson.M{
+				"_id":      id,
+				"messages": []bson.M{{"role": "user", "content": content}},
+			})
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				_, err := chats(
+					t,
+				).DeleteOne(context.Background(), bson.M{"_id": id})
+				assert.NoError(t, err)
+			})
+
+			code, _ := call(
+				t,
+				url+"/api/v1/chats",
+				`{"chatId":"`+id.Hex()+`","message":"`+strings.Repeat(
+					"b",
+					500,
+				)+`"}`,
+			)
+
+			assert.Equal(t, http.StatusRequestEntityTooLarge, code)
+		},
+	)
+
+	t.Run("should reject a message that is too long", func(t *testing.T) {
+		url := service(t, "CHAT_TEST_URL")
+
+		code, _ := call(
+			t,
+			url+"/api/v1/chats",
+			`{"message":"`+strings.Repeat("a", 10001)+`"}`,
+		)
+
+		assert.Equal(t, http.StatusUnprocessableEntity, code)
+	})
+
 	t.Run("should save nothing when the LLM fails", func(t *testing.T) {
 		url := service(t, "CHAT_TEST_FAILING_URL")
 		collection := chats(t)

@@ -17,7 +17,7 @@ import (
 type SendMessageInput struct {
 	Body struct {
 		ChatID  string `json:"chatId,omitempty" pattern:"^[0-9a-f]{24}$" doc:"Chat to continue; omit to start one"`
-		Message string `json:"message" minLength:"1"`
+		Message string `json:"message" minLength:"1" maxLength:"10000"`
 	}
 }
 
@@ -65,6 +65,7 @@ func RegisterRoutes(
 		Summary:     "Send a message and get the reply",
 		Errors: []int{
 			http.StatusNotFound,
+			http.StatusRequestEntityTooLarge,
 			http.StatusBadGateway,
 			http.StatusGatewayTimeout,
 			http.StatusServiceUnavailable,
@@ -153,6 +154,12 @@ func parseID(value, field string) (bson.ObjectID, error) {
 func (h *handler) httpError(ctx context.Context, err error) error {
 	if errors.Is(err, ErrNotFound) {
 		return huma.Error404NotFound("chat not found")
+	}
+	if errors.Is(err, ErrFull) {
+		return huma.NewError(
+			http.StatusRequestEntityTooLarge,
+			"the chat cannot grow any more",
+		)
 	}
 	if errors.Is(err, ErrLLM) {
 		h.logger.ErrorContext(
