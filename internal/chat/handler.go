@@ -16,7 +16,7 @@ import (
 
 type SendMessageInput struct {
 	Body struct {
-		ChatID  string `json:"chatId,omitempty" pattern:"^[0-9a-f]{24}$" doc:"Chat to continue; omit to start one"`
+		ChatID  string `json:"chatId,omitempty" pattern:"^[0-9a-f]{24}$" doc:"Send chatId along with the next message to continue that chat; omit to start one"`
 		Message string `json:"message" minLength:"1" maxLength:"10000"`
 	}
 }
