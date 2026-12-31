@@ -15,17 +15,17 @@ kube() {
   kubectl -n chat "$@"
 }
 
-# set_environment '{NAME="value"}' rolls the pods with these extra variables.
-set_environment() {
-  terraform -chdir="$app_dir" apply -auto-approve -var "image=$image" \
-    -var "mongodb_image=$mongodb_image" -var "environment=$1" > /dev/null
+# deploy [TF_VAR_name=value]... rolls the pods; the arguments override the environment for this apply.
+deploy() {
+  env "$@" terraform -chdir="$app_dir" apply -auto-approve -var "image=$image" \
+    -var "mongodb_image=$mongodb_image" > /dev/null
   kube rollout status deploy/backend --timeout=5m > /dev/null
 }
 
 cleanup() {
   docker rm -f "$name" > /dev/null 2>&1 || true
   [ -z "$drained" ] || kubectl uncordon "$drained" || true
-  [ -z "$broken" ] || set_environment '{}' || true
+  [ -z "$broken" ] || deploy || true
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -120,23 +120,23 @@ fault_primary() {
   note="killed $member; ${after%% *} was elected after $(seconds_since "$mark" "$(now)")s"
 }
 
-# fault_model VARIABLES: breaks the model for 60s. Recovery counts from the start of the repair.
+# fault_model TF_VAR_NAME=value: breaks the model for 60s. Recovery counts from the start of the repair.
 fault_model() {
   broken=1
-  set_environment "$1"
+  deploy "$1"
   sleep 60
   mark="$(now)"
-  set_environment '{}'
+  deploy
   broken=""
   note="$1 for 60s, then removed"
 }
 
 fault_slow() {
-  fault_model '{LLM_MAX_LATENCY="30s"}'
+  fault_model TF_VAR_LLM_MAX_LATENCY=30s
 }
 
 fault_failing() {
-  fault_model '{LLM_FAILURE_RATE="0.5"}'
+  fault_model TF_VAR_LLM_FAILURE_RATE=0.5
 }
 
 # drill NAME SECONDS_OF_LOAD
