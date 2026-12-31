@@ -37,11 +37,30 @@ type LLM interface {
 type Service struct {
 	chats Repository
 	llm   LLM
+	// llmTimeout is the longest to wait for a reply. The database client has
+	// its own timeout.
+	llmTimeout time.Duration
 }
 
 // NewService returns a Service on chats and llm.
-func NewService(chats Repository, llm LLM) *Service {
-	return &Service{chats: chats, llm: llm}
+func NewService(
+	chats Repository,
+	llm LLM,
+	llmTimeout time.Duration,
+) *Service {
+	return &Service{chats: chats, llm: llm, llmTimeout: llmTimeout}
+}
+
+func (s *Service) reply(ctx context.Context, content string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.llmTimeout)
+	defer cancel()
+
+	reply, err := s.llm.Reply(ctx, content)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrLLM, err)
+	}
+
+	return reply, nil
 }
 
 // now is the current time as MongoDB stores it.
@@ -65,9 +84,9 @@ func (s *Service) Send(
 		}
 	}
 
-	reply, err := s.llm.Reply(ctx, content)
+	reply, err := s.reply(ctx, content)
 	if err != nil {
-		return id, "", fmt.Errorf("%w: %w", ErrLLM, err)
+		return id, "", err
 	}
 
 	id, err = s.save(ctx, id, question, Message{

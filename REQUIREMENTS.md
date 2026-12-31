@@ -13,7 +13,7 @@
 - `GET /api/v1/chats` lists chats, newest first, with cursor pagination.
 - The LLM is a faker behind an interface. Each call waits a random time between 0.5 s and a maximum latency. The maximum latency and the failure rate are set by environment variables. Replies are plain JSON, not streamed.
 - No authentication, so every caller sees every chat.
-- Local cluster: kind with 3 nodes. Traefik balances traffic. KEDA scales on in-flight requests from Prometheus, because CPU stays low while waiting for an LLM.
+- Local cluster: kind with 4 nodes (one control plane, three workers, one per MongoDB member). Traefik balances traffic. KEDA scales on in-flight requests from Prometheus, because CPU stays low while waiting for an LLM.
 
 ## Database schema
 
@@ -62,7 +62,8 @@ The design follows `/home/mjb/projects/Ponos-OS/smart-novel/infra`.
    In the cluster: probes, resource limits, PodDisruptionBudget, node spread and zero-downtime rolling updates.
    Verify: tests for each, using the faker's latency and failure settings; a rollout under traffic drops no requests.
 5. **Traefik policies.** Load balancing, rate limit, in-flight limit, circuit breaker, retries for `GET` only
-   (retrying `POST` could store a message twice).
+   (retrying `POST` could store a message twice). A 30s timeout on waiting for the backend's response
+   (`responseHeaderTimeout`) caps every request; the service itself only limits its LLM and database calls.
    Verify: traffic reaches several pods, limits answer as configured.
 6. **Autoscaling.** Prometheus, KEDA `ScaledObject` (min 2, max 10), slow scale-down to avoid flapping.
    Verify: a k6 load test (run in Docker) scales pods up, then back down after load stops.

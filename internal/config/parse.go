@@ -18,6 +18,7 @@ var (
 	errRequired      = errors.New("is required")
 	errNotDuration   = errors.New("must be a duration of at least")
 	errNotRatio      = errors.New("must be a number from 0 to 1")
+	errNotPositive   = errors.New("must be a whole number of at least 1")
 )
 
 // lookupFunc has the same shape as os.LookupEnv.
@@ -71,6 +72,23 @@ func (l *loader) duration(
 	}
 
 	return d
+}
+
+// positive accepts a whole number of at least 1.
+func (l *loader) positive(name string, fallback int) int {
+	raw, ok := l.lookup(name)
+	if !ok {
+		return fallback
+	}
+
+	v, err := strconv.Atoi(raw)
+	if err != nil || v < 1 {
+		l.fail(name, errNotPositive)
+
+		return fallback
+	}
+
+	return v
 }
 
 // ratio accepts a number from 0 to 1.

@@ -20,6 +20,7 @@ const (
 	KeyBytes     = "bytes"
 	KeyDuration  = "duration"
 	KeyError     = "error"
+	KeyStack     = "stack"
 )
 
 // New creates a logger that writes human-readable lines to out (e.g. os.Stdout).

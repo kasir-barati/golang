@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/kasir-barati/golang/internal/chat"
 
@@ -101,7 +102,7 @@ func newAPI(
 	_, api := humatest.New(t)
 	chat.RegisterRoutes(
 		api,
-		chat.NewService(chats, llm),
+		chat.NewService(chats, llm, time.Second),
 		slog.New(slog.DiscardHandler),
 	)
 
@@ -185,6 +186,15 @@ func TestSendMessage(t *testing.T) {
 
 		assert.Equal(t, http.StatusBadGateway, res.Code)
 		assert.Empty(t, chats.chats)
+	})
+
+	t.Run("should answer 503 when the database times out", func(t *testing.T) {
+		chats := &memoryChats{err: context.DeadlineExceeded}
+
+		res := newAPI(t, chats, &stubLLM{}).
+			Post("/api/v1/chats", map[string]any{"message": "hi"})
+
+		assert.Equal(t, http.StatusServiceUnavailable, res.Code)
 	})
 
 	t.Run("should hide database errors", func(t *testing.T) {

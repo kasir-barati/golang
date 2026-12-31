@@ -37,3 +37,27 @@ variable "secret_environment" {
   default     = {}
   sensitive   = true
 }
+
+variable "pre_stop_seconds" {
+  description = "How long a pod keeps serving before it is told to stop, until the load balancer stops sending to it"
+  type        = number
+  default     = 5
+}
+
+variable "termination_grace_period_seconds" {
+  description = "When a stopping pod is killed: longer than pre_stop_seconds plus the longest request"
+  type        = number
+  default     = 30
+}
+
+variable "resources" {
+  description = "CPU and memory of each pod"
+  type = object({
+    requests = map(string)
+    limits   = map(string)
+  })
+  default = {
+    requests = { cpu = "50m", memory = "64Mi" }
+    limits   = { cpu = "500m", memory = "128Mi" }
+  }
+}

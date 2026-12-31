@@ -35,6 +35,11 @@ tasks:
   test:integration:
     desc: Test the endpoints of the built image against a throwaway MongoDB
     cmd: infra/scripts/test-integration.sh
+  test:rollout:
+    # It's not a stress test, and it has nothing to do with scaling. It answers one question: can I deploy a new version without users seeing errors?
+    # It keeps 10 clients sending messages, restarts all the backend pods, and counts the responses that aren't 200. Failures are the whole result here: step 4's "Verify" line says "a rollout under traffic drops no requests". It's how I found that without a pause before a pod is stopped (the preStop sleep), a restart can return 502s.
+    desc: Restart the backend pods of the local cluster under load; no request may fail
+    cmd: infra/scripts/test-rollout.sh
   test:race:
     desc: Run tests with the race detector (detecting stuff like concurrent appends to a shared slice without a mutex)
     cmd: go tool -modfile=tools/go.mod gotestsum --format testdox -- -race ./...

@@ -6,8 +6,6 @@ import (
 
 	"go.uber.org/fx"
 
-	"github.com/kasir-barati/golang/internal/chat"
-
 	_ "github.com/joho/godotenv/autoload"
 )
 
@@ -20,7 +18,8 @@ func main() {
 			DatabaseProvider,
 			ChatRepositoryProvider,
 			LLMProvider,
-			chat.NewService,
+			ChatServiceProvider,
+			ReadinessProvider,
 			NewHTTPServer,
 			NewHTTPRouter,
 		),

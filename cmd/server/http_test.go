@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/fx"
 
+	"github.com/kasir-barati/golang/internal/config"
 	"github.com/kasir-barati/golang/internal/logging"
 )
 
@@ -46,8 +48,34 @@ func serve(
 	return rec
 }
 
+func testConfig() *config.Config {
+	return &config.Config{HTTP: config.HTTP{MaxInFlight: 1}}
+}
+
+func ready(context.Context) error { return nil }
+
 func TestHTTPRouter(t *testing.T) {
-	router := NewHTTPRouter(slog.New(slog.DiscardHandler), nil)
+	t.Run("should not be ready when the check fails", func(t *testing.T) {
+		router := NewHTTPRouter(
+			testConfig(),
+			slog.New(slog.DiscardHandler),
+			nil,
+			func(context.Context) error { return http.ErrHandlerTimeout },
+		)
+
+		readyz := serve(t, router, http.MethodGet, "/readyz", nil)
+		livez := serve(t, router, http.MethodGet, "/livez", nil)
+
+		assert.Equal(t, http.StatusServiceUnavailable, readyz.Code)
+		assert.Equal(t, http.StatusOK, livez.Code)
+	})
+
+	router := NewHTTPRouter(
+		testConfig(),
+		slog.New(slog.DiscardHandler),
+		nil,
+		ready,
+	)
 	preflight := func(t *testing.T, origin string) http.Header {
 		t.Helper()
 
@@ -86,8 +114,10 @@ func TestHTTPRouter(t *testing.T) {
 	t.Run("should log the request ID", func(t *testing.T) {
 		var out bytes.Buffer
 		logged := NewHTTPRouter(
+			testConfig(),
 			slog.New(slog.NewTextHandler(&out, nil)),
 			nil,
+			ready,
 		)
 
 		serve(t, logged, http.MethodGet, "/livez", http.Header{
@@ -137,7 +167,11 @@ func TestHTTPServer(t *testing.T) {
 		func(t *testing.T) {
 			lc := &hookRecorder{}
 
-			server := NewHTTPServer(lc, nil, slog.New(slog.DiscardHandler))
+			server := NewHTTPServer(
+				lc,
+				nil,
+				slog.New(slog.DiscardHandler),
+			)
 
 			assert.Equal(t, ":8080", server.Addr)
 			assert.Equal(t, idleTimeout, server.IdleTimeout)

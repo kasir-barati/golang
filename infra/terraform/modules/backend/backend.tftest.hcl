@@ -40,6 +40,34 @@ run "keeps_secrets_out_of_the_pod_spec" {
   }
 }
 
+run "survives_rollouts_and_disruptions" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_deployment_v1.backend.spec[0].strategy[0].rolling_update[0].max_unavailable == "0" && kubernetes_pod_disruption_budget_v1.backend.spec[0].max_unavailable == "1"
+    error_message = "a rollout must keep every pod, and a drain may take only one"
+  }
+
+  assert {
+    condition     = kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].readiness_probe[0].http_get[0].path == "/readyz" && kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].liveness_probe[0].http_get[0].path == "/livez"
+    error_message = "readiness must follow MongoDB, liveness must not"
+  }
+
+  assert {
+    condition     = kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].topology_spread_constraint[0].topology_key == "kubernetes.io/hostname"
+    error_message = "the pods must be spread over nodes"
+  }
+}
+
+run "waits_before_stopping_a_pod" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].lifecycle[0].pre_stop[0].exec[0].command == tolist(["/bin/sleep", "5"]) && kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].termination_grace_period_seconds == 30
+    error_message = "a pod must keep serving for a moment, within its grace period"
+  }
+}
+
 run "rejects_zero_replicas" {
   command = plan
 

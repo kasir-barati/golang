@@ -73,18 +73,36 @@ func TestLoad(t *testing.T) {
 		set, err := config.Load(lookupFrom(map[string]string{
 			"LLM_MAX_LATENCY":  "1.5s",
 			"LLM_FAILURE_RATE": "0.25",
+			"LLM_TIMEOUT":      "2s",
+			"DB_TIMEOUT":       "1s",
+			"MAX_IN_FLIGHT":    "7",
 		}))
 		require.NoError(t, err)
 
 		assert.Equal(t, mongoURI, defaults.MongoDB.URI)
 		assert.Equal(
 			t,
-			config.LLM{MaxLatency: 5 * time.Second},
+			config.LLM{
+				MaxLatency: 5 * time.Second,
+				Timeout:    10 * time.Second,
+			},
 			defaults.LLM,
 		)
+		assert.Equal(t, 3*time.Second, defaults.MongoDB.Timeout)
+		assert.Equal(t, config.HTTP{MaxInFlight: 100}, defaults.HTTP)
 		assert.Equal(
 			t,
-			config.LLM{MaxLatency: 1500 * time.Millisecond, FailureRate: 0.25},
+			config.HTTP{MaxInFlight: 7},
+			set.HTTP,
+		)
+		assert.Equal(t, time.Second, set.MongoDB.Timeout)
+		assert.Equal(
+			t,
+			config.LLM{
+				MaxLatency:  1500 * time.Millisecond,
+				FailureRate: 0.25,
+				Timeout:     2 * time.Second,
+			},
 			set.LLM,
 		)
 	})
@@ -113,6 +131,9 @@ func TestLoad(t *testing.T) {
 		},
 		"should reject a failure rate of NaN": {
 			"LLM_FAILURE_RATE", "NaN", badRate,
+		},
+		"should reject a limit of zero": {
+			"MAX_IN_FLIGHT", "0", "MAX_IN_FLIGHT must be a whole number",
 		},
 		"should reject an unknown log shipping": {
 			"OTEL_LOG_SHIPPING", "file", notAllowed,

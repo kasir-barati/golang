@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kasir-barati/golang/internal/chat"
+	"github.com/kasir-barati/golang/internal/config"
 	"github.com/kasir-barati/golang/internal/logging"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -22,15 +23,16 @@ import (
 )
 
 const (
-	requestTimeout    = 5 * time.Minute
 	idleTimeout       = 60 * time.Second
 	readHeaderTimeout = 5 * time.Second
 	corsMaxAgeSeconds = 300
 )
 
 func NewHTTPRouter(
+	cfg *config.Config,
 	logger *slog.Logger,
 	chats *chat.Service,
+	ready handlers.Check,
 ) chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -38,7 +40,10 @@ func NewHTTPRouter(
 		middleware.StripSlashes,
 	) // both /livez and /livez/ are routed to the same handler.
 	r.Use(requestLogger(logger))
-	r.Use(middleware.Timeout(requestTimeout))
+	r.Use(recoverer(logger))
+	r.Use(limitInFlight(cfg.HTTP.MaxInFlight))
+	// No middleware.Timeout: a deadline on the request context would override the
+	// timeout of the MongoDB client.
 
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: []string{"http://localhost:3000"},
@@ -61,10 +66,10 @@ func NewHTTPRouter(
 		MaxAge:           corsMaxAgeSeconds,
 	}))
 
-	config := huma.DefaultConfig("Resilient Chat Service", "1.0.0")
-	config.DocsRenderer = huma.DocsRendererSwaggerUI
-	api := humachi.New(r, config)
-	handlers.RouteHealth(api)
+	apiConfig := huma.DefaultConfig("Resilient Chat Service", "1.0.0")
+	apiConfig.DocsRenderer = huma.DocsRendererSwaggerUI
+	api := humachi.New(r, apiConfig)
+	handlers.RouteHealth(api, ready)
 	chat.RegisterRoutes(api, chats, logger)
 
 	return r

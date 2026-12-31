@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -56,12 +57,19 @@ func env(t *testing.T, key string) string {
 func service(t *testing.T, key string) string {
 	t.Helper()
 
+	return waitFor(t, key, "/readyz")
+}
+
+// waitFor returns the base URL in key once path answers 200 there.
+func waitFor(t *testing.T, key, path string) string {
+	t.Helper()
+
 	url := env(t, key)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		req, err := http.NewRequestWithContext(
 			t.Context(),
 			http.MethodGet,
-			url+"/readyz",
+			url+path,
 			http.NoBody,
 		)
 		if !assert.NoError(c, err) {
@@ -74,6 +82,7 @@ func service(t *testing.T, key string) string {
 		_, err = io.Copy(io.Discard, res.Body)
 		assert.NoError(c, err)
 		assert.NoError(c, res.Body.Close())
+		assert.Equal(c, http.StatusOK, res.StatusCode)
 	}, 30*time.Second, 200*time.Millisecond)
 
 	return url
@@ -225,5 +234,105 @@ func TestChatAPI(t *testing.T) {
 		after, err := collection.CountDocuments(t.Context(), bson.M{})
 		require.NoError(t, err)
 		assert.Equal(t, before, after)
+	})
+}
+
+// status returns only the status code, for answers that are not JSON.
+func status(t *testing.T, url string) (int, http.Header) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		url,
+		http.NoBody,
+	)
+	require.NoError(t, err)
+	res, err := client().Do(req)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, res.Body)
+	require.NoError(t, err)
+	require.NoError(t, res.Body.Close())
+
+	return res.StatusCode, res.Header
+}
+
+// send posts a message in the background and reports the status code.
+func send(t *testing.T, url string) <-chan int {
+	t.Helper()
+
+	done := make(chan int, 1)
+	req, err := http.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		url+"/api/v1/chats",
+		strings.NewReader(`{"message":"hi"}`),
+	)
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	go func() {
+		defer close(done)
+		res, err := client().Do(req)
+		if !assert.NoError(t, err) {
+			return
+		}
+		_, err = io.Copy(io.Discard, res.Body)
+		assert.NoError(t, err)
+		assert.NoError(t, res.Body.Close())
+		done <- res.StatusCode
+	}()
+
+	return done
+}
+
+// inFlightAfter is long enough for a request to reach the service, and short of
+// the 500ms its reply takes.
+const inFlightAfter = 200 * time.Millisecond
+
+func TestFaultTolerance(t *testing.T) {
+	t.Run("should time out a slow LLM with a 504", func(t *testing.T) {
+		url := service(t, "CHAT_TEST_SLOW_URL")
+
+		assert.Equal(t, http.StatusGatewayTimeout, <-send(t, url))
+	})
+
+	t.Run("should answer 503 when it is full", func(t *testing.T) {
+		url := service(t, "CHAT_TEST_BUSY_URL")
+		first := send(t, url)
+
+		// Probing earlier could take the only slot before the message does.
+		time.Sleep(inFlightAfter)
+
+		code, header := status(t, url+"/api/v1/chats")
+
+		assert.Equal(t, http.StatusServiceUnavailable, code)
+		assert.Equal(t, "1", header.Get("Retry-After"))
+		assert.Equal(t, http.StatusOK, <-first)
+	})
+
+	t.Run("should be alive but not ready without MongoDB", func(t *testing.T) {
+		url := waitFor(t, "CHAT_TEST_NODB_URL", "/livez")
+
+		code, _ := status(t, url+"/readyz")
+
+		assert.Equal(t, http.StatusServiceUnavailable, code)
+		start := time.Now()
+		list, _ := status(t, url+"/api/v1/chats")
+		assert.Equal(t, http.StatusServiceUnavailable, list)
+		// The pod runs with a DB_TIMEOUT of 500ms.
+		assert.Less(t, time.Since(start), 2*time.Second)
+	})
+
+	t.Run("should finish a request when it is stopped", func(t *testing.T) {
+		url := service(t, "CHAT_TEST_DRAINING_URL")
+		container := env(t, "CHAT_TEST_DRAINING_CONTAINER")
+		inFlight := send(t, url)
+		time.Sleep(inFlightAfter)
+
+		//nolint:gosec // the container name comes from the test script
+		stop := exec.CommandContext(t.Context(), "docker", "stop", container)
+		require.NoError(t, stop.Run())
+
+		assert.Equal(t, http.StatusOK, <-inFlight)
 	})
 }

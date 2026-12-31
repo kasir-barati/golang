@@ -59,6 +59,19 @@ resource "kubernetes_stateful_set_v1" "mongodb" {
       spec {
         enable_service_links = false
 
+        # One member per node, so that draining a node leaves a majority.
+        affinity {
+          pod_anti_affinity {
+            required_during_scheduling_ignored_during_execution {
+              topology_key = "kubernetes.io/hostname"
+
+              label_selector {
+                match_labels = { app = "mongodb" }
+              }
+            }
+          }
+        }
+
         # mongod refuses a key file that others can read, which a mounted Secret always is for its user.
         init_container {
           name    = "key"
@@ -85,6 +98,11 @@ resource "kubernetes_stateful_set_v1" "mongodb" {
           port {
             name           = "mongodb"
             container_port = local.port
+          }
+
+          resources {
+            requests = { cpu = "100m", memory = "256Mi" }
+            limits   = { cpu = "1", memory = "1Gi" }
           }
 
           env {
@@ -155,6 +173,22 @@ resource "kubernetes_stateful_set_v1" "mongodb" {
           }
         }
       }
+    }
+  }
+}
+
+resource "kubernetes_pod_disruption_budget_v1" "mongodb" {
+  metadata {
+    name      = "mongodb"
+    namespace = var.namespace
+    labels    = var.labels
+  }
+
+  spec {
+    max_unavailable = "1"
+
+    selector {
+      match_labels = { app = "mongodb" }
     }
   }
 }

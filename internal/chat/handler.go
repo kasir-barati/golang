@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/kasir-barati/golang/internal/logging"
 )
@@ -65,6 +66,8 @@ func RegisterRoutes(
 		Errors: []int{
 			http.StatusNotFound,
 			http.StatusBadGateway,
+			http.StatusGatewayTimeout,
+			http.StatusServiceUnavailable,
 			http.StatusInternalServerError,
 		},
 	}, h.send)
@@ -74,7 +77,10 @@ func RegisterRoutes(
 		Method:      http.MethodGet,
 		Path:        "/api/v1/chats",
 		Summary:     "List chats, newest first",
-		Errors:      []int{http.StatusInternalServerError},
+		Errors: []int{
+			http.StatusServiceUnavailable,
+			http.StatusInternalServerError,
+		},
 	}, h.list)
 }
 
@@ -155,6 +161,10 @@ func (h *handler) httpError(ctx context.Context, err error) error {
 			slog.Any(logging.KeyError, err),
 		)
 
+		if errors.Is(err, context.DeadlineExceeded) {
+			return huma.Error504GatewayTimeout("the language model timed out")
+		}
+
 		return huma.Error502BadGateway("the language model failed")
 	}
 	h.logger.ErrorContext(
@@ -162,6 +172,10 @@ func (h *handler) httpError(ctx context.Context, err error) error {
 		"Database call failed",
 		slog.Any(logging.KeyError, err),
 	)
+
+	if mongo.IsTimeout(err) {
+		return huma.Error503ServiceUnavailable("the database timed out")
+	}
 
 	return huma.Error500InternalServerError("the chat could not be accessed")
 }

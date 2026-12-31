@@ -21,6 +21,15 @@ run "runs_a_three_member_replica_set_with_a_key_file" {
   }
 }
 
+run "keeps_a_majority_when_a_node_is_drained" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_stateful_set_v1.mongodb.spec[0].template[0].spec[0].affinity[0].pod_anti_affinity[0].required_during_scheduling_ignored_during_execution[0].topology_key == "kubernetes.io/hostname" && kubernetes_pod_disruption_budget_v1.mongodb.spec[0].max_unavailable == "1"
+    error_message = "one member per node, and only one may be evicted"
+  }
+}
+
 run "keeps_the_password_out_of_the_pod_spec" {
   command = plan
 

@@ -22,6 +22,9 @@ const (
 const (
 	defaultLogShipping   = LogShippingStdout
 	defaultLLMMaxLatency = 5 * time.Second
+	defaultLLMTimeout    = 10 * time.Second
+	defaultDBTimeout     = 3 * time.Second
+	defaultMaxInFlight   = 100
 )
 
 // Config is the complete, validated service configuration.
@@ -29,12 +32,21 @@ type Config struct {
 	Otel    Otel
 	MongoDB MongoDB
 	LLM     LLM
+	HTTP    HTTP
+}
+
+// HTTP holds the settings of the HTTP server.
+type HTTP struct {
+	// MaxInFlight is MAX_IN_FLIGHT, how many /api requests run at once.
+	MaxInFlight int
 }
 
 // MongoDB holds the database settings.
 type MongoDB struct {
 	// URI is MONGODB_URI, a connection string. It may hold a password.
 	URI string
+	// Timeout is DB_TIMEOUT, the longest a database call may take.
+	Timeout time.Duration
 }
 
 // LLM holds the settings of the faked language model.
@@ -43,6 +55,8 @@ type LLM struct {
 	MaxLatency time.Duration
 	// FailureRate is LLM_FAILURE_RATE, the share of calls that fail (0 to 1).
 	FailureRate float64
+	// Timeout is LLM_TIMEOUT, the longest the service waits for a reply.
+	Timeout time.Duration
 }
 
 // Otel holds OpenTelemetry settings.
@@ -80,7 +94,14 @@ func Load(lookup func(key string) (string, bool)) (*Config, error) {
 				LogShippingStdout,
 			),
 		},
-		MongoDB: MongoDB{URI: l.required("MONGODB_URI")},
+		MongoDB: MongoDB{
+			URI: l.required("MONGODB_URI"),
+			Timeout: l.duration(
+				"DB_TIMEOUT",
+				defaultDBTimeout,
+				time.Millisecond,
+			),
+		},
 		LLM: LLM{
 			MaxLatency: l.duration(
 				"LLM_MAX_LATENCY",
@@ -88,6 +109,14 @@ func Load(lookup func(key string) (string, bool)) (*Config, error) {
 				llm.MinLatency,
 			),
 			FailureRate: l.ratio("LLM_FAILURE_RATE", 0),
+			Timeout: l.duration(
+				"LLM_TIMEOUT",
+				defaultLLMTimeout,
+				time.Millisecond,
+			),
+		},
+		HTTP: HTTP{
+			MaxInFlight: l.positive("MAX_IN_FLIGHT", defaultMaxInFlight),
 		},
 	}
 
