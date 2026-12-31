@@ -72,6 +72,13 @@ func RegisterRoutes(
 			http.StatusInternalServerError,
 		},
 	}, h.send)
+	sent := api.OpenAPI().Paths["/api/v1/chats"].Post.Responses
+	sent["404"].Description = "No chat has this chatId"
+	sent["413"].Description = "The chat is full; the message is not stored"
+	sent["500"].Description = "The chat could not be accessed"
+	sent["502"].Description = "The language model failed; nothing is stored"
+	sent["503"].Description = "The database timed out, or too many requests are in flight"
+	sent["504"].Description = "The language model did not answer in time; nothing is stored"
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-chats",
@@ -83,6 +90,9 @@ func RegisterRoutes(
 			http.StatusInternalServerError,
 		},
 	}, h.list)
+	listed := api.OpenAPI().Paths["/api/v1/chats"].Get.Responses
+	listed["500"].Description = "The chats could not be accessed"
+	listed["503"].Description = "The database timed out, or too many requests are in flight"
 }
 
 func (h *handler) send(
