@@ -67,6 +67,24 @@ module "traefik_namespace" {
   depends_on = [kind_cluster.this]
 }
 
+# Traefik's IngressRoute, Middleware and ServersTransport. They must exist before 2-app is planned.
+# `task traefik:crds` downloads the file and records which Traefik version it is from.
+resource "terraform_data" "traefik_crds" {
+  triggers_replace = [kind_cluster.this.id, filesha256("${path.module}/files/traefik-crds.yaml")]
+
+  provisioner "local-exec" {
+    # Server side: the definitions are too big for the annotation a client side apply adds.
+    command = <<-EOT
+      kubectl apply --server-side -f "${path.module}/files/traefik-crds.yaml" &&
+        kubectl wait --for=condition=established --timeout=60s -f "${path.module}/files/traefik-crds.yaml"
+    EOT
+
+    environment = {
+      KUBECONFIG = kind_cluster.this.kubeconfig_path
+    }
+  }
+}
+
 module "ingress" {
   source = "../../modules/ingress"
 
@@ -74,5 +92,5 @@ module "ingress" {
   labels    = var.labels
   image     = var.traefik_image
 
-  depends_on = [terraform_data.load_images]
+  depends_on = [terraform_data.load_images, terraform_data.traefik_crds]
 }

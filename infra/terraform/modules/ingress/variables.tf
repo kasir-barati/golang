@@ -15,7 +15,7 @@ variable "image" {
 }
 
 variable "ingress_class_name" {
-  description = "Name of the IngressClass Traefik serves"
+  description = "Ingress class of the IngressRoutes Traefik serves"
   type        = string
   default     = "traefik"
 }

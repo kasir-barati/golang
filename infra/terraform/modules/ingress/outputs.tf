@@ -1,4 +1,4 @@
 output "ingress_class_name" {
-  description = "Name of the IngressClass Traefik serves"
-  value       = kubernetes_ingress_class_v1.traefik.metadata[0].name
+  description = "Ingress class of the IngressRoutes Traefik serves"
+  value       = var.ingress_class_name
 }

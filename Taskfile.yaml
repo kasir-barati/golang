@@ -40,6 +40,9 @@ tasks:
     # It keeps 10 clients sending messages, restarts all the backend pods, and counts the responses that aren't 200. Failures are the whole result here: step 4's "Verify" line says "a rollout under traffic drops no requests". It's how I found that without a pause before a pod is stopped (the preStop sleep), a restart can return 502s.
     desc: Restart the backend pods of the local cluster under load; no request may fail
     cmd: infra/scripts/test-rollout.sh
+  test:policies:
+    desc: Check load balancing and the Traefik limits on the local cluster
+    cmd: infra/scripts/test-policies.sh
   test:race:
     desc: Run tests with the race detector (detecting stuff like concurrent appends to a shared slice without a mutex)
     cmd: go tool -modfile=tools/go.mod gotestsum --format testdox -- -race ./...
@@ -73,6 +76,17 @@ tasks:
       for dir in infra/terraform/modules/*/; do
         terraform -chdir="$dir" init -input=false > /dev/null && terraform -chdir="$dir" test || exit 1
       done
+  traefik:crds:
+    desc: Download the resource definitions of a Traefik version into the repository
+    vars:
+      # Change it here (a value on the command line is ignored), together with traefik_image in
+      # infra/terraform/local/1-cluster/variables.tf.
+      TRAEFIK_VERSION: v3.6.8
+      FILE: infra/terraform/local/1-cluster/files/traefik-crds.yaml
+    cmds:
+      # A failed download must not leave half a file behind.
+      - curl -sSfL -o {{.FILE}}.tmp https://raw.githubusercontent.com/traefik/traefik/{{.TRAEFIK_VERSION}}/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml
+      - mv {{.FILE}}.tmp {{.FILE}}
   dev:start:
     desc: Create the local Kubernetes cluster and deploy the service
     cmd: infra/scripts/start-dev.sh

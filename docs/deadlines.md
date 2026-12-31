@@ -174,7 +174,7 @@ A write that was already sent to the database may still happen. Cancellation mea
 
 ## In this repository
 
-The chat service has no request timeout middleware. It limits the database with `SetTimeout` (`cmd/server/database.go`) and the language model with its own deadline (`internal/chat/service.go`). A 30 second Traefik timeout is planned for a later step.
+The chat service has no request timeout middleware. It limits the database with `SetTimeout` (`cmd/server/database.go`) and the language model with its own deadline (`internal/chat/service.go`). Traefik gives up on a response after 30 seconds (`infra/terraform/modules/app/main.tf`).
 
 ## References
 

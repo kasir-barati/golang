@@ -13,8 +13,8 @@ run "serves_the_ingress_class_on_the_host_port" {
   }
 
   assert {
-    condition     = kubernetes_ingress_class_v1.traefik.metadata[0].name == "chat" && contains(kubernetes_deployment_v1.traefik.spec[0].template[0].spec[0].container[0].args, "--providers.kubernetesingress.ingressclass=chat")
-    error_message = "Traefik must watch the Ingress objects of its class"
+    condition     = output.ingress_class_name == "chat" && contains(kubernetes_deployment_v1.traefik.spec[0].template[0].spec[0].container[0].args, "--providers.kubernetescrd.ingressclass=chat")
+    error_message = "Traefik must watch the IngressRoutes of its class"
   }
 
   assert {

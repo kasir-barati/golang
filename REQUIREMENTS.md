@@ -38,7 +38,7 @@ The design follows `/home/mjb/projects/Ponos-OS/smart-novel/infra`.
 
 - No Compose file. Terraform deploys and configures everything on Kubernetes with the `hashicorp/kubernetes` provider.
 - This service has its own modules in `infra/terraform/modules/`, used both locally and in the cloud. Nothing in smart-novel is imported or changed.
-  - `app` composes `namespace`, `mongodb`, `backend`, `job`, Ingress, Traefik middlewares and the KEDA `ScaledObject`. It knows nothing about the cluster.
+  - `app` composes `namespace`, `mongodb`, `backend`, `job`, the Traefik `IngressRoute` and middlewares and the KEDA `ScaledObject`. It knows nothing about the cluster.
   - `ingress` (Traefik), `observability` (Prometheus) and `keda` stand in for the cloud platform and are called only locally.
   - Each module has a `.tftest.hcl`.
 - `local/1-cluster` creates the kind cluster, loads images and installs Traefik, Prometheus and KEDA. `local/2-app` calls `app`; it is separate because custom resources need their definitions installed first.

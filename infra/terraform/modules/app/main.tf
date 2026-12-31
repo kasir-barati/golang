@@ -59,33 +59,106 @@ module "backend" {
   depends_on = [module.mongodb_init]
 }
 
-resource "kubernetes_ingress_v1" "app" {
-  metadata {
-    name      = "app"
-    namespace = module.namespace.name
-    labels    = var.labels
+locals {
+  middlewares = {
+    # Requests per second of one client IP.
+    rate-limit = { rateLimit = { average = 200, burst = 400 } }
+    # Without sourceCriterion Traefik counts per Host header, which the client chooses. The limit counts
+    # by a header that Traefik itself sets instead, overwriting whatever the client sent under that name.
+    in-flight-header = { headers = { customRequestHeaders = { X-Limit-In-Flight = "all" } } }
+    in-flight        = { inFlightReq = { amount = 200, sourceCriterion = { requestHeaderName = "X-Limit-In-Flight" } } }
+    # NetworkErrorRatio counts 502 and 504. The pods' 503, sent when they are full, does not count.
+    circuit-breaker = { circuitBreaker = { expression = "NetworkErrorRatio() > 0.30 || ResponseCodeRatio(500, 501, 0, 600) > 0.30" } }
+    # The first try and 3 retries, only while no pod has received the request.
+    retry = { retry = { attempts = 4, initialInterval = "100ms" } }
   }
 
-  spec {
-    ingress_class_name = var.ingress_class_name
+  # Traefik picks the longer rule first. Only GET is retried: a repeated POST could store a message twice.
+  # Each route has its own breaker, so failing messages do not block listing chats.
+  routes = [
+    { match = "PathPrefix(`/`) && Method(`GET`)", middlewares = ["circuit-breaker", "retry"] },
+    { match = "PathPrefix(`/`)", middlewares = ["circuit-breaker"] },
+  ]
+}
 
-    rule {
-      http {
-        path {
-          path      = "/"
-          path_type = "Prefix"
+resource "kubernetes_manifest" "middleware" {
+  for_each = local.middlewares
 
-          backend {
-            service {
-              name = module.backend.service_name
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "Middleware"
+    metadata = {
+      name        = each.key
+      namespace   = module.namespace.name
+      labels      = var.labels
+      annotations = { "kubernetes.io/ingress.class" = var.ingress_class_name }
+    }
+    spec = each.value
+  }
+}
 
-              port {
-                number = module.backend.service_port
-              }
-            }
-          }
-        }
-      }
+# Caps every request: Traefik gives up and closes the connection, which cancels it in the service.
+resource "kubernetes_manifest" "servers_transport" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "ServersTransport"
+    metadata = {
+      name        = "app"
+      namespace   = module.namespace.name
+      labels      = var.labels
+      annotations = { "kubernetes.io/ingress.class" = var.ingress_class_name }
+    }
+    spec = { forwardingTimeouts = { responseHeaderTimeout = "30s" } }
+  }
+}
+
+# The limits sit on a parent route: on the routes below, GET and the rest would be counted separately.
+resource "kubernetes_manifest" "ingress_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+    metadata = {
+      name        = "app"
+      namespace   = module.namespace.name
+      labels      = var.labels
+      annotations = { "kubernetes.io/ingress.class" = var.ingress_class_name }
+    }
+    spec = {
+      entryPoints = ["web"]
+      routes = [{
+        kind        = "Rule"
+        match       = "PathPrefix(`/`)"
+        middlewares = [{ name = "rate-limit" }, { name = "in-flight-header" }, { name = "in-flight" }]
+      }]
+    }
+  }
+
+  depends_on = [kubernetes_manifest.middleware]
+}
+
+resource "kubernetes_manifest" "method_routes" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+    metadata = {
+      name        = "app-by-method"
+      namespace   = module.namespace.name
+      labels      = var.labels
+      annotations = { "kubernetes.io/ingress.class" = var.ingress_class_name }
+    }
+    spec = {
+      parentRefs = [{ name = kubernetes_manifest.ingress_route.manifest.metadata.name }]
+      routes = [for route in local.routes : {
+        kind        = "Rule"
+        match       = route.match
+        middlewares = [for name in route.middlewares : { name = name }]
+        services = [{
+          name             = module.backend.service_name
+          port             = module.backend.service_port
+          strategy         = "wrr" # equal weights: round robin
+          serversTransport = kubernetes_manifest.servers_transport.manifest.metadata.name
+        }]
+      }]
     }
   }
 }

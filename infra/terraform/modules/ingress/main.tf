@@ -7,7 +7,7 @@ resource "kubernetes_service_account_v1" "traefik" {
   }
 }
 
-# The app's Ingress lives in a namespace that does not exist yet when Traefik is installed, so Traefik watches all of them.
+# The app's IngressRoute lives in a namespace that does not exist yet when Traefik is installed, so Traefik watches all of them.
 resource "kubernetes_cluster_role_v1" "traefik" {
   metadata {
     name   = "traefik"
@@ -16,7 +16,7 @@ resource "kubernetes_cluster_role_v1" "traefik" {
 
   rule {
     api_groups = [""]
-    resources  = ["services", "secrets", "nodes"]
+    resources  = ["services", "secrets", "nodes", "configmaps"]
     verbs      = ["list", "watch"]
   }
 
@@ -27,15 +27,12 @@ resource "kubernetes_cluster_role_v1" "traefik" {
   }
 
   rule {
-    api_groups = ["networking.k8s.io"]
-    resources  = ["ingresses", "ingressclasses"]
-    verbs      = ["list", "watch"]
-  }
-
-  rule {
-    api_groups = ["networking.k8s.io"]
-    resources  = ["ingresses/status"]
-    verbs      = ["update"]
+    api_groups = ["traefik.io"]
+    resources = [
+      "ingressroutes", "ingressroutetcps", "ingressrouteudps", "middlewares", "middlewaretcps",
+      "serverstransports", "serverstransporttcps", "tlsoptions", "tlsstores", "traefikservices",
+    ]
+    verbs = ["get", "list", "watch"]
   }
 }
 
@@ -55,17 +52,6 @@ resource "kubernetes_cluster_role_binding_v1" "traefik" {
     kind      = "ServiceAccount"
     name      = kubernetes_service_account_v1.traefik.metadata[0].name
     namespace = var.namespace
-  }
-}
-
-resource "kubernetes_ingress_class_v1" "traefik" {
-  metadata {
-    name   = var.ingress_class_name
-    labels = var.labels
-  }
-
-  spec {
-    controller = "traefik.io/ingress-controller"
   }
 }
 
@@ -110,8 +96,8 @@ resource "kubernetes_deployment_v1" "traefik" {
           image = var.image
 
           args = [
-            "--providers.kubernetesingress=true",
-            "--providers.kubernetesingress.ingressclass=${var.ingress_class_name}",
+            "--providers.kubernetescrd=true",
+            "--providers.kubernetescrd.ingressclass=${var.ingress_class_name}",
             "--entrypoints.web.address=:80",
             "--ping=true",
             "--accesslog=true",

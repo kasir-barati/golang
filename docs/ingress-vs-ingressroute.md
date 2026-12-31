@@ -117,18 +117,13 @@ It needs the following in place:
 - The custom resource definitions are installed before you run `terraform plan`, because `kubernetes_manifest` reads them from the cluster while planning. Install them in an earlier apply or leave that to the platform.
 - `entryPoints` names an entry point that exists in your Traefik.
 
-In this repository, `modules/app` would own this resource and `local/1-cluster` would install the definitions.
+In this repository, `modules/app` owns this resource and `local/1-cluster` installs the definitions.
 
 ## This project
 
-The chat service uses `Ingress` for now. It is enough to route traffic and apply middlewares.
+The chat service uses `IngressRoute` (`infra/terraform/modules/app/main.tf`), because a plain `Ingress` rule matches only the host and the path. It cannot send `GET` and `POST` of the same path to different rules, and only `GET` may be retried: a repeated `POST` could store a message twice.
 
-Its requests spend most of their time waiting for a (fake) LLM, and that time varies. Round robin can therefore leave one pod holding many more unfinished requests than another. We might switch to `IngressRoute` later to:
-
-- balance with `p2c`;
-- apply retries to `GET` only by matching on the method, since retrying `POST` could store a message twice.
-
-Before switching, measure in-flight requests per pod under load. If the pods stay close to each other, there is little to gain.
+It balances with round robin (`wrr`, equal weights). Its requests spend most of their time waiting for a (fake) LLM, and that time varies, so round robin can leave one pod holding more unfinished requests than another. If that shows up under load, `strategy: p2c` is a one-word change.
 
 ## References
 

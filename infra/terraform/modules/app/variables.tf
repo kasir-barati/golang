@@ -28,7 +28,7 @@ variable "environment" {
 }
 
 variable "ingress_class_name" {
-  description = "IngressClass of the app's Ingress"
+  description = "Ingress class of the app's IngressRoute"
   type        = string
   default     = "traefik"
 }
