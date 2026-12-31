@@ -12,6 +12,7 @@ tasks:
       - go tool -modfile=tools/go.mod lefthook install
       - cmd: cp --update=none .env.example .env
         ignore_error: true
+
   lint:check:
     desc: Check formatting and lint without changing files
     cmd: |
@@ -26,6 +27,7 @@ tasks:
       go tool -modfile=tools/go.mod golangci-lint run --fix || status=1
       npm exec --no -- ast-grep scan || status=1
       exit $status
+
   test:
     desc: Run unit tests
     cmd: go tool -modfile=tools/go.mod gotestsum --format testdox -- ./...
@@ -33,18 +35,66 @@ tasks:
     desc: Test the endpoints of the built image against a throwaway MongoDB
     cmd: infra/scripts/test-integration.sh
   test:rollout:
-    # It's not a stress test, and it has nothing to do with scaling. It answers one question: can I deploy a new version without users seeing errors?
-    # It keeps 10 clients sending messages, restarts all the backend pods, and counts the responses that aren't 200. Failures are the whole result here: step 4's "Verify" line says "a rollout under traffic drops no requests". It's how I found that without a pause before a pod is stopped (the preStop sleep), a restart can return 502s.
+    deps: [dev:start]
     desc: Restart the backend pods of the local cluster under load; no request may fail
+    summary: |
+      NOT a stress test, it has nothing to do with scaling.
+      It answers one question: can I deploy a new version without users seeing errors?
+
+      1. It keeps 10 clients sending messages.
+      2. Restarts all the backend pods.
+      3. Counts the responses that aren't 200.
+      4. Failures are the whole result here: step 4's "Verify" line says "a rollout under traffic drops no requests".
+
+      This is how we found that without a pause before a pod is stopped (the preStop sleep), a restart can return 502s.
+
+      Restarts the pods with kubectl, so the next task dev:start restarts them once more.
     cmd: infra/scripts/test-rollout.sh
   test:load:
-    desc: Load the local cluster with k6; the pods must scale up, then back down (about 9 minutes)
+    deps: [dev:start]
+    desc: Checks pods are added under load and removed after it subsides (about 9 minutes)
     cmd: infra/scripts/test-load.sh
   test:drills:
+    deps: [dev:start]
     desc: Break parts of the local cluster under load and report what requests saw (about 20 minutes)
+    summary: |
+      It answers one question: when something breaks under load, how many requests fail and how long does recovery take?
+
+      Each drill starts k6, which keeps 30 users sending messages (one at a time each, at most 15 a second together),
+      breaks one thing after 30 seconds, and repairs it if it does not repair itself.
+
+      1. pod: deletes one backend pod.
+      2. drain: drains the node of the MongoDB primary for 30 seconds or more. Before the load starts, it tries to
+         get a backend pod onto that node, by deleting backend pods.
+      3. primary: kills the MongoDB primary (SIGKILL), and also reports how long the election took.
+      4. slow: the model takes up to 30 seconds to answer, for 60 seconds.
+      5. failing: the model fails half of the time, for 60 seconds.
+
+      slow and failing change the model with Terraform, which restarts the backend pods twice.
+
+      Each drill prints the requests sent, the failed ones with their status codes, when the last one failed and
+      when the cluster was healthy again. Both times count from the fault; for slow and failing, from the start
+      of the repair. Failed requests do not fail the task: you read the numbers.
+
+      To run only some drills, on a cluster that is already running, call the script with their names:
+
+        infra/scripts/test-drills.sh pod primary
+
+      The script does not read .env itself, so slow and failing would then apply the default settings.
     cmd: infra/scripts/test-drills.sh
   test:policies:
+    deps: [dev:start]
     desc: Check load balancing and the Traefik limits on the local cluster
+    summary: |
+      NOT a load test, it does not care about speed or autoscaling.
+      It answers one question: does Traefik spread requests over the pods and refuse them when there are too many?
+
+      1. Sends 20 requests and reads the pod logs: at least 2 pods must have served some.
+      2. Sends 3000 requests, up to 300 at a time: some must get a 429 (rate limit).
+      3. Sends 300 messages at once, fewer than the rate limit's burst, so a 429 here means the in-flight limit.
+         Each one has its own headers, to prove that a client cannot get its own counter by changing them.
+
+      The circuit breaker and the retries are not checked here.
     cmd: infra/scripts/test-policies.sh
   test:race:
     desc: Run tests with the race detector (detecting stuff like concurrent appends to a shared slice without a mutex)
@@ -79,6 +129,7 @@ tasks:
       for dir in infra/terraform/modules/*/; do
         terraform -chdir="$dir" init -input=false > /dev/null && terraform -chdir="$dir" test || exit 1
       done
+
   traefik:crds:
     desc: Download the resource definitions of a Traefik version into the repository
     vars:
@@ -90,6 +141,7 @@ tasks:
       # A failed download must not leave half a file behind.
       - curl -sSfL -o {{.FILE}}.tmp https://raw.githubusercontent.com/traefik/traefik/{{.TRAEFIK_VERSION}}/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml
       - mv {{.FILE}}.tmp {{.FILE}}
+
   dev:start:
     desc: Create the local Kubernetes cluster and deploy the service
     cmd: infra/scripts/start-dev.sh
