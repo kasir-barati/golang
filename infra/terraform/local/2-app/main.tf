@@ -10,4 +10,5 @@ module "app" {
   mongodb_key           = var.mongodb_key
 
   in_flight_per_pod = var.in_flight_per_pod
+  environment       = var.environment
 }

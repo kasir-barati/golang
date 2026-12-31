@@ -52,3 +52,9 @@ variable "in_flight_per_pod" {
     error_message = "in_flight_per_pod must be above 0."
   }
 }
+
+variable "environment" {
+  description = "Extra environment variables of the service, such as LLM_FAILURE_RATE for a drill"
+  type        = map(string)
+  default     = {}
+}

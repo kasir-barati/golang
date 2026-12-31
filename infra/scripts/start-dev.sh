@@ -3,9 +3,6 @@ set -eu
 
 . "$(dirname "$0")/common.sh"
 
-# Both roots need it: one loads it into the cluster, the other deploys it.
-mongodb_image="mongo:8.0"
-
 for tool in docker terraform kind kubectl; do
   command -v "$tool" > /dev/null || {
     echo "Error: $tool is not installed." >&2

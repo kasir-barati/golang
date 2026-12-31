@@ -18,4 +18,8 @@ export default function () {
     { headers: { "Content-Type": "application/json" } },
   );
   check(response, { "is 200": (r) => r.status === 200 });
+  // The failure drills read when requests failed, and how.
+  if (response.status !== 200) {
+    console.log(`failed ${Date.now()} ${response.status}`);
+  }
 }

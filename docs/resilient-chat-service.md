@@ -127,3 +127,47 @@ and run the query the autoscaler uses:
 ```promql
 sum(rate(traefik_service_request_duration_seconds_sum{service=~"chat-app-by-method-.*"}[1m]))
 ```
+
+## Failure drills
+
+Each drill breaks one thing while k6 sends messages, and reports the failed requests and the time to recover.
+
+```sh
+task test:drills
+```
+
+It takes about 20 minutes and needs what the section above needs. To run some of them only:
+
+```sh
+infra/scripts/test-drills.sh pod drain primary slow failing
+```
+
+The load is 30 users who each send one message at a time, at most 15 a second together. The drills break the local cluster on purpose and repair it afterwards: the drain replaces backend pods first, until the node it drains has one, and the two model drills roll the backend twice with Terraform.
+
+### Results
+
+One run of each, on one machine.
+
+| Drill     | What breaks                                                              | Requests | Failed                                 | Recovery                                                  |
+| --------- | ------------------------------------------------------------------------ | -------- | -------------------------------------- | --------------------------------------------------------- |
+| `pod`     | a backend pod is deleted                                                 | 1514     | 0                                      | healthy after 10s                                         |
+| `drain`   | the node with the MongoDB primary and a backend pod is drained for 30s+  | 1840     | 0                                      | healthy after 67s                                         |
+| `primary` | the MongoDB primary is killed (`SIGKILL`)                                | 1451     | 47 (3.2%): `503`                       | new primary after 15s, last failure 10s, healthy after 19s |
+| `slow`    | the model takes up to 30s, for 60s                                       | 2566     | 666 (26.0%): 538 `503`, 128 `504`      | last failure 31s, healthy after 36s                       |
+| `failing` | the model fails half of the time, for 60s                                | 3106     | 1176 (37.9%): 90 `502`, 1086 `503`     | last failure 27s, healthy after 37s                       |
+
+Times count from the fault. For `slow` and `failing` they count from the start of the repair, so they include rolling the backend. `healthy` means every pod is ready again and MongoDB has a primary. The percentage is of the whole run, not only of the time the fault lasted.
+
+| Status | Meaning here                                                              |
+| ------ | ------------------------------------------------------------------------- |
+| `502`  | the model failed                                                          |
+| `503`  | the database could not be used, or the circuit breaker rejected the request |
+| `504`  | the model did not answer within 10s                                       |
+
+### Reading them
+
+- Planned removals (`pod`, `drain`) lose nothing: the backend finishes its requests before it stops, and a MongoDB primary that is asked to stop hands over first.
+- A killed primary cannot hand over, so the other members first have to notice. Messages fail until one of them is elected. Deleting the pod, even with `--force`, is not the same: it still gives MongoDB a moment to hand over.
+- With a failing model, most failures are `503` from the circuit breaker. Once it opens it rejects every message, also those that would have succeeded. It protects the service at the price of more failed requests.
+
+Not covered: the load only sends `POST /api/v1/chats`, so the retry of `GET` requests is not exercised.
