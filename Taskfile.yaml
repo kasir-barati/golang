@@ -33,7 +33,9 @@ tasks:
     cmd: go tool -modfile=tools/go.mod gotestsum --format testdox -- ./...
   test:integration:
     desc: Test the endpoints of the built image against a throwaway MongoDB
-    cmd: infra/scripts/test-integration.sh
+    cmds:
+      - defer: { task: dev:stop }
+      - infra/scripts/test-integration.sh
   test:rollout:
     deps: [dev:start]
     desc: Restart the backend pods of the local cluster under load; no request may fail
@@ -53,7 +55,11 @@ tasks:
   test:load:
     deps: [dev:start]
     desc: Checks pods are added under load and removed after it subsides (about 9 minutes)
-    cmd: infra/scripts/test-load.sh
+    summary: |
+      Up to 150 users, each send message after message, for 4.5 minutes.
+    cmds:
+      - defer: { task: dev:stop }
+      - infra/scripts/test-load.sh
   test:drills:
     deps: [dev:start]
     desc: Break parts of the local cluster under load and report what requests saw (about 20 minutes)
@@ -81,7 +87,9 @@ tasks:
         infra/scripts/test-drills.sh pod primary
 
       The script does not read .env itself, so slow and failing would then apply the default settings.
-    cmd: infra/scripts/test-drills.sh
+    cmds:
+      - defer: { task: dev:stop }
+      - infra/scripts/test-drills.sh
   test:policies:
     deps: [dev:start]
     desc: Check load balancing and the Traefik limits on the local cluster
