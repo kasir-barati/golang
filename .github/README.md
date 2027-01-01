@@ -2,6 +2,18 @@
 
 A chat API in Go in front of a slow, unreliable language model (a fake one), with the chats persisted in MongoDB, on a Kubernetes cluster.
 
+```sh
+task init
+task test:load
+```
+
+> [!TIP]
+>
+> - `task --list` shows only desc.
+> - `task --summary test:rollout` prints the summary, then the commands, without running the task. If a task has no summary, it prints desc.
+
+Swagger UI is at `http://localhost:8080/docs`.
+
 - `POST /api/v1/chats` takes `{chatId?, message}` and returns the reply. Without `chatId` it starts a chat.
 - `GET /api/v1/chats` lists chats, newest first, with cursor pagination.
 
@@ -15,20 +27,20 @@ A chat API in Go in front of a slow, unreliable language model (a fake one), wit
               | localhost:8080
               v
          ┌─────────┐                ┌────────────┐
-         │ Traefik │ --- metrics -> │ Prometheus │ <─┐
-         │ 1 pod   │                └────────────┘   |
-         └─────────┘                              metrics
-              │                                      |
-         rate limit,                              ┌──────┐
-       in-flight limit,                           | KEDA |
-       circuit breaker,                           └──────┘
-        retry of GET,                                |
-     30s cap, round robin.                           |
-              |                                sets the number
-              v                                of backend pods
- ┌─────────────────────────────┐                     |
- | Backend                     |                     |
- | 2 to 10 pods                | <───────────────────┘
+         │ Traefik │ --- metrics -> │ Prometheus │
+         │ 1 pod   │                └────────────┘
+         └─────────┘                       ∧
+              │                            |
+         rate limit,                    metrics
+       in-flight limit,                    |
+       circuit breaker,                 ┌──────┐
+        retry of GET,                   | KEDA |
+     30s cap, round robin.              └──────┘
+              |                            |
+              v                      sets the number
+ ┌─────────────────────────────┐     of backend pods
+ | Backend                     |           |
+ | 2 to 10 pods                | <─────────┘
  | fake model, inside each pod |
  └─────────────────────────────┘
               |
@@ -40,40 +52,11 @@ A chat API in Go in front of a slow, unreliable language model (a fake one), wit
   └──────────────────────────┘
 ```
 
-The cluster is [kind](https://kind.sigs.k8s.io) with one control-plane node, which runs Traefik, and three workers. Terraform deploys everything. Chats are one document each, with their messages inside: [the database decision](chat-database-decision.md).
+The cluster is [kind](https://kind.sigs.k8s.io) with one control-plane node, which runs Traefik, and three workers. Terraform deploys everything. Chats are one document each, with their messages inside: [the database decision](../docs/chat-database-decision.md).
 
 A message is sent to the model first. The message and the reply are then written in one operation, so a failed call leaves no half chat.
 
-## Run it
-
-```sh
-task init        # once: dependencies, git hooks and a .env file (needs Go and NodeJS)
-task dev:start   # build the image, create the cluster, deploy
-task dev:stop    # delete the cluster and everything in it
-```
-
-Swagger UI is at `http://localhost:8080/docs`.
-
-> [!TIP]
->
-> - `task --list` shows only desc.
-> - `task --summary test:rollout` prints the summary, then the commands, without running the task. If a task has no summary, it prints desc.
-
-### Load Lest Results
-
-One run of `tests/load/chat.js` on one machine: up to 150 users, each sending message after message, for 4.5 minutes.
-
-| Measure                      | Result                       |
-| ---------------------------- | ---------------------------- |
-| Requests                     | 12,208, about 45 a second    |
-| Failed                       | 0                            |
-| Response time                | median 2.8s, 95% within 4.8s |
-| Pods                         | 2 to 7, held, then back to 2 |
-| Back at 2 after the load end | about 4 minutes              |
-
-The response time is the fake model's: between 0.5s and 5s.
-
-### Settings
+## Settings
 
 - The backend is configured thorough environment variables which are read at startup.
 - For the local cluster, set them in `.env` with a `TF_VAR_` prefix, then run `task dev:start`:
@@ -90,7 +73,9 @@ The response time is the fake model's: between 0.5s and 5s.
 
 ## How Failures are Handled
 
-What each status of the API means is in Swagger UI (`/docs`), written next to the handlers in `internal/chat/handler.go`. This table covers how the system behaves around them.
+What each status of the API means is in Swagger UI, written next to the handlers in [`internal/chat/handler.go`](../internal/chat/handler.go).
+
+The following table covers the ones which are generic and not tied to a single endpoint:
 
 | What goes wrong                     | What happens                                                                     | The caller gets                       | Checked by                        |
 | ----------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------- |
@@ -109,7 +94,7 @@ Only `GET` is retried: repeating a `POST` could store a message twice. A reply i
 
 The circuit breaker opens when over 30% of requests end in `502` or `504`, or over 30% of answers are `500`. It then refuses everything for 10s and lets requests back gradually over the next 10s. `GET` and `POST` have their own, so failing messages do not block listing chats.
 
-More: [deadlines](deadlines.md), [graceful shutdown](graceful-shutdown.md), [rate limiting](rate-limiting.md).
+More: [deadlines](../docs/deadlines.md), [graceful shutdown](../docs/graceful-shutdown.md), [rate limiting](../docs/rate-limiting.md).
 
 ## How it scales
 
@@ -122,7 +107,7 @@ The backend keeps no state, so it scales by adding pods. It waits for the model 
 
 MongoDB does not scale this way: every read and write goes to the one primary, and the secondaries are standbys.
 
-Why it is built like this: [scaling on requests in flight](autoscaling-metrics.md).
+Why it is built like this: [scaling on requests in flight](../docs/autoscaling-metrics.md).
 
 ## Verify autoscaling
 
